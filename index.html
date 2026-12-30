@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Juegos a bordo</title>
+<meta name="claude:search" content="Juegos a bordo: minijuegos en español para dos personas con un solo móvil. Quiz, tabú, pinturillo, adivina quién soy, adivinanzas, palabras encadenadas, ahorcado, tres en raya y más, con marcador y estética de tarjeta de embarque.">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="A bordo">
+<meta name="theme-color" content="#101a3a">
+<style>
+:root{--bg:#101a3a;--card:#1c2a55;--ink:#f6f1e4;--mut:#a9b3d6;--a:#ffb547;--p1:#ff6f91;--p2:#4fd1c5;--line:#34447a}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.4 ui-rounded,-apple-system,system-ui,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:520px;margin:0 auto;padding:14px 14px 40px}
+h1{font-size:28px;margin:4px 0}h2{font-size:22px;margin:8px 0}
+.mut{color:var(--mut);font-size:14px}
+button,input{font:inherit;color:inherit;border-radius:14px;border:1px solid var(--line);background:var(--card);padding:12px 14px;touch-action:manipulation}
+button{cursor:pointer;font-weight:700}button:active{transform:scale(.97)}
+.btn{display:block;width:100%;margin:8px 0}.go{background:var(--a);color:#2a1a00;border-color:var(--a)}
+.ok{background:#2f9e6a}.no{background:#b8455a}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1;min-width:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{text-align:left;padding:14px;min-height:104px}.tile b{display:block;font-size:30px}.tile small{display:block;color:var(--mut);font-weight:400;font-size:13px}
+.card{background:var(--card);border-radius:20px;padding:18px;margin:12px 0;text-align:center}
+.big{font-size:32px;font-weight:800;overflow-wrap:anywhere}
+.p1{color:var(--p1)}.p2{color:var(--p2)}
+.score{display:flex;justify-content:space-between;background:var(--card);border-radius:14px;padding:8px 14px;font-weight:800}
+.pass{border:2px dashed var(--line);border-radius:20px;padding:14px}
+input{width:100%;min-width:0}
+canvas{display:block;width:100%;aspect-ratio:1;background:#fffdf7;border-radius:16px;touch-action:none}
+.board{display:grid;gap:5px;margin:12px 0}.board button{padding:0;aspect-ratio:1;font-size:26px;min-width:0}
+.timer{font-size:44px;font-weight:800;color:var(--a);text-align:center;font-variant-numeric:tabular-nums}
+.ban{list-style:none;padding:0;font-size:21px;color:var(--p1)}
+.flight{display:flex;align-items:center;gap:10px;font-weight:800;margin:10px 0}
+.track{flex:1;height:2px;background:var(--line);position:relative}.track span{position:absolute;top:-13px;transform:translateX(-50%);transition:left 1s}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+'use strict';
+const app=document.getElementById('app');
+let S={n:['Yo','Marina'],pts:[0,0],start:0,used:{}};
+try{Object.assign(S,JSON.parse(localStorage.getItem('abordo')||'{}'))}catch(e){}
+const save=()=>{try{localStorage.setItem('abordo',JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const N=i=>`<span class="p${i+1}">${esc(S.n[i])}</span>`;
+const rnd=n=>Math.floor(Math.random()*n);
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=rnd(i+1);[a[i],a[j]]=[a[j],a[i]]}return a};
+// saca cartas sin repetir hasta agotar el mazo
+function draw(key,list){let u=S.used[key]||[];let free=list.map((_,i)=>i).filter(i=>!u.includes(i));if(!free.length){u=[];free=list.map((_,i)=>i)}const i=free[rnd(free.length)];u.push(i);S.used[key]=u;save();return list[i]}
+let iv=null;const stop=()=>{clearInterval(iv);iv=null};
+function timer(sec,end){stop();const t=Date.now()+sec*1000;const tick=()=>{const l=Math.max(0,Math.ceil((t-Date.now())/1000));const el=document.getElementById('t');if(el)el.textContent=l;if(!l){stop();navigator.vibrate&&navigator.vibrate(300);end()}};iv=setInterval(tick,250);tick()}
+const score=()=>`<div class="score">${[0,1].map(i=>`<span>${N(i)} ${S.pts[i]}</span>`).join('')}</div>`;
+function screen(html,binds={}){app.innerHTML=html;window.scrollTo(0,0);for(const [k,f] of Object.entries(binds))app.querySelectorAll(k).forEach((el,i)=>el.onclick=()=>f(el,i))}
+function game(title,body,binds={}){screen(`<div class="row"><button id="home">← Juegos</button></div><h2>${title}</h2>${score()}${body}`,Object.assign({'#home':()=>{stop();home()}},binds))}
+const win=(i,p=1)=>{S.pts[i]+=p;save()};
+function pass(title,who,text,next){game(title,`<div class="card pass"><div class="mut">Pásale el móvil a</div><div class="big">${N(who)}</div><p>${text}</p></div><button class="btn go" id="g">Soy ${esc(S.n[who])}, estoy listo</button>`,{'#g':next})}
+
+/* ---------- MENÚ ---------- */
+let flightIv;
+const GAMES=[];
+function add(icon,name,desc,fn){GAMES.push({icon,name,desc,fn})}
+function home(){stop();clearInterval(flightIv);
+screen(`<div class="mut">TARJETA DE EMBARQUE · 2 PASAJEROS</div><h1>Juegos a bordo ✈️</h1>
+<div class="flight">EDI<div class="track"><span id="plane" style="left:0">✈️</span></div>SVQ</div><div class="mut" id="left"></div>
+<button class="btn" id="fly">${S.start?'Reiniciar vuelo':'Despegamos (cuenta 3 h 15 min)'}</button>
+${score()}<div class="row" style="margin:8px 0"><button id="names">✏️ Nombres</button><button id="reset">↺ Marcador</button></div><div id="edit"></div>
+<button class="btn go" id="rand">🎲 Juego al azar</button>
+<div class="grid">${GAMES.map(g=>`<button class="tile"><b>${g.icon}</b>${g.name}<small>${g.desc}</small></button>`).join('')}</div>`,{
+'.tile':(e,i)=>{clearInterval(flightIv);GAMES[i].fn()},
+'#rand':()=>{clearInterval(flightIv);GAMES[rnd(GAMES.length)].fn()},
+'#fly':()=>{S.start=Date.now();save();home()},
+'#reset':()=>{S.pts=[0,0];save();home()},
+'#names':()=>{const d=document.getElementById('edit');d.innerHTML=`<div class="row"><input id="n0" maxlength="14" value="${esc(S.n[0])}"><input id="n1" maxlength="14" value="${esc(S.n[1])}"></div><button class="btn ok" id="ns">Guardar</button>`;d.querySelector('#ns').onclick=()=>{S.n=[0,1].map(i=>d.querySelector('#n'+i).value.trim()||S.n[i]);save();home()}}});
+const up=()=>{const p=document.getElementById('plane');if(!p)return;const el=S.start?Math.min(1,(Date.now()-S.start)/(195*60000)):0;p.style.left=el*100+'%';const m=Math.ceil(195*(1-el));document.getElementById('left').textContent=!S.start?'Pulsa al despegar y verás cuánto queda':el>=1?'¡Bienvenidos a Sevilla! 🧡':`Quedan ${Math.floor(m/60)} h ${m%60} min`};
+up();flightIv=setInterval(up,15000)}
+
+/* ---------- QUIZ ---------- */
+// cada pregunta: texto | correcta | otras tres
+const Q=`¿Cuál es la capital de Escocia?|Edimburgo|Glasgow|Aberdeen|Inverness
+¿Cuál es el animal nacional de Escocia?|El unicornio|El ciervo|El león|El águila
+¿Qué río pasa por Sevilla?|Guadalquivir|Guadiana|Genil|Tajo
+¿En qué año llegó Colón a América?|1492|1498|1488|1512
+¿Cuál es el planeta más grande del sistema solar?|Júpiter|Saturno|Neptuno|Urano
+¿Cuántos huesos tiene un adulto, aproximadamente?|206|186|246|306
+¿Quién pintó Las Meninas?|Velázquez|Goya|Murillo|El Greco
+¿Cuál es el océano más grande?|Pacífico|Atlántico|Índico|Ártico
+¿Qué gas absorben las plantas en la fotosíntesis?|Dióxido de carbono|Oxígeno|Nitrógeno|Helio
+¿Cuál es el símbolo químico del oro?|Au|Ag|Or|Go
+¿Quién escribió Don Quijote?|Cervantes|Lope de Vega|Quevedo|Góngora
+¿Cuál es la capital de Australia?|Canberra|Sídney|Melbourne|Perth
+¿Cuántos dientes tiene un adulto contando las muelas del juicio?|32|28|30|36
+¿Cuál es el tejido más duro del cuerpo humano?|El esmalte dental|El hueso|La dentina|El cartílago
+¿En qué ciudad está la Torre de Pisa?|Pisa|Florencia|Turín|Verona
+¿Qué país tiene forma de bota?|Italia|Grecia|Portugal|Chile
+¿En qué año cayó el muro de Berlín?|1989|1991|1985|1979
+¿Cuál es la montaña más alta de España?|Teide|Mulhacén|Aneto|Veleta
+¿Cuántas patas tiene una araña?|8|6|10|12
+¿Cuál es la capital de Canadá?|Ottawa|Toronto|Montreal|Vancouver
+¿Qué significa CPU?|Unidad central de proceso|Control de puertos útiles|Unidad de copia personal|Centro de programas
+¿Cuánto es 1 byte?|8 bits|4 bits|16 bits|10 bits
+¿Quién compuso Las cuatro estaciones?|Vivaldi|Mozart|Bach|Beethoven
+¿Qué animal es el más rápido en tierra?|Guepardo|León|Gacela|Caballo
+¿En qué continente está Egipto, en su mayor parte?|África|Asia|Europa|Oceanía
+¿Cuál es la moneda de Japón?|Yen|Yuan|Won|Rupia
+¿Qué órgano bombea la sangre?|Corazón|Pulmón|Hígado|Riñón
+¿Cuál es el país más grande del mundo?|Rusia|Canadá|China|Estados Unidos
+¿Cuántos jugadores de un equipo de fútbol hay en el campo?|11|10|9|12
+¿Qué monumento sevillano fue minarete de una mezquita?|La Giralda|La Torre del Oro|El Alcázar|Las Setas
+¿A cuántos grados hierve el agua a nivel del mar?|100|90|110|120
+¿Quién formuló la teoría de la relatividad?|Einstein|Newton|Galileo|Darwin
+¿Cuál es el desierto cálido más grande?|Sáhara|Gobi|Kalahari|Atacama
+¿Qué número romano es la L?|50|100|500|5
+¿De qué color es la caja negra de un avión?|Naranja|Negra|Amarilla|Blanca
+¿Cuál es el idioma con más hablantes nativos?|Chino mandarín|Inglés|Español|Hindi
+¿En qué país está Machu Picchu?|Perú|Bolivia|México|Ecuador
+¿Cuál es el mamífero más grande?|Ballena azul|Elefante africano|Cachalote|Jirafa
+¿Cuántos lados tiene un heptágono?|7|6|8|9
+¿Quién escribió Romeo y Julieta?|Shakespeare|Dickens|Molière|Dante`.split('\n').map(l=>l.split('|'));
+add('🧠','Quiz','Duelo de cultura general',()=>{const T='Quiz';let k=0;const total=10;
+(function ask(){if(k>=total)return game(T,`<div class="card big">¡Fin del duelo!</div><button class="btn go" id="a">Otra ronda</button>`,{'#a':()=>GAMES[0].fn()});
+const who=k%2,q=draw('quiz',Q),opts=shuffle(q.slice(1));
+game(T,`<div class="mut">Pregunta ${k+1}/${total} · turno de ${N(who)}</div><div class="card"><b>${q[0]}</b></div>${opts.map(o=>`<button class="btn o">${o}</button>`).join('')}<div id="fb"></div>`,{'.o':(el,i)=>{if(document.querySelector('#nx'))return;const good=opts[i]===q[1];app.querySelectorAll('.o').forEach((b,j)=>{if(opts[j]===q[1])b.classList.add('ok')});if(good)win(who);else el.classList.add('no');app.querySelector('.score').outerHTML=score();const f=document.getElementById('fb');f.innerHTML=`<button class="btn go" id="nx">Siguiente</button>`;f.firstChild.onclick=()=>{k++;ask()}}})})()});
+
+/* ---------- TABÚ ---------- */
+const TB=`Avión|volar,aeropuerto,alas,piloto
+Gaita|Escocia,música,soplar,falda
+Castillo|rey,piedra,torre,Edimburgo
+Playa|arena,mar,verano,toalla
+Dentista|dientes,muela,boca,caries
+Maleta|viaje,ropa,facturar,ruedas
+Feria|abril,caseta,sevillanas,rebujito
+Nieve|frío,blanco,invierno,muñeco
+Paraguas|lluvia,abrir,mojar,cubrir
+Pizza|Italia,queso,masa,horno
+Navidad|diciembre,árbol,regalos,Papá Noel
+Reloj|hora,muñeca,tiempo,agujas
+Móvil|llamar,pantalla,teléfono,app
+Semana Santa|paso,nazareno,procesión,cofradía
+Gato|maullar,bigotes,mascota,ratón
+Cine|película,palomitas,pantalla,butaca
+Chocolate|cacao,dulce,tableta,marrón
+Universidad|estudiar,carrera,examen,profesor
+Boda|casarse,anillo,novios,iglesia
+Fantasma|miedo,sábana,muerto,susto
+Turbulencia|avión,moverse,cinturón,aire
+Jamón|cerdo,ibérico,lonchas,pata
+Ordenador|teclado,pantalla,internet,ratón
+Cumpleaños|tarta,velas,años,regalo`.split('\n').map(l=>{const [w,b]=l.split('|');return[w,b.split(',')]});
+add('🤫','Tabú','Explica sin decir las prohibidas',()=>{let who=0;(function turn(){pass('Tabú',who,`Explica palabras sin decir las prohibidas. ${N(1-who)} adivina. 60 segundos.`,()=>{let ok=0;
+const card=()=>{const [w,b]=draw('tabu',TB);game('Tabú',`<div class="timer" id="t"></div><div class="card"><div class="big">${w}</div><ul class="ban">${b.map(x=>`<li>🚫 ${x}</li>`).join('')}</ul></div><div class="mut">Aciertos: ${ok}</div><div class="row"><button class="no" id="s">Pasar / fallo</button><button class="ok" id="y">¡Acertada!</button></div>`,{'#s':card,'#y':()=>{ok++;win(1-who);win(who);card()}})};
+card();timer(60,()=>game('Tabú',`<div class="card"><div class="big">⏰ ${ok} aciertos</div><p>Cada acierto suma un punto a los dos.</p></div><button class="btn go" id="n">Cambiar de turno</button>`,{'#n':()=>{who=1-who;turn()}}))})})()});
+
+/* ---------- PINTURILLO ---------- */
+const PW='gaita,castillo,avión,maleta,unicornio,paraguas,oveja,faro,guitarra,pizza,bicicleta,pingüino,volcán,cactus,dentista,muela,cepillo de dientes,La Giralda,flamenco,paella,árbol de Navidad,muñeco de nieve,astronauta,pulpo,jirafa,helado,dragón,sirena,cohete,girasol,tortuga,corona,gafas,escalera,fantasma,barco pirata,hamburguesa,caracol,llave,arcoíris'.split(',');
+add('🎨','Pinturillo','Dibuja y que adivine',()=>{let who=0;(function turn(){pass('Pinturillo',who,`Verás una palabra secreta. Dibújala sin letras ni números. 80 segundos.`,()=>{const w=draw('pinta',PW);
+game('Pinturillo',`<div class="card big">${w}</div><button class="btn go" id="s">Empezar a dibujar (se oculta)</button>`,{'#s':()=>{
+game('Pinturillo',`<div class="timer" id="t"></div><canvas id="c" width="800" height="800"></canvas><div class="row" style="margin-top:8px">${['#15151f','#e0344f','#1f7ae0','#22a35a','#f2a20c','#fffdf7'].map((c,i)=>`<button class="col" style="background:${c};height:44px" aria-label="color ${i}"></button>`).join('')}</div><div class="row" style="margin-top:8px"><button id="cl">Borrar todo</button><button id="peek">👁 Palabra</button></div><div class="row" style="margin-top:8px"><button class="no" id="f">No la adivina</button><button class="ok" id="y">¡Acertada!</button></div>`,{
+'.col':(_,i)=>{ctx.strokeStyle=['#15151f','#e0344f','#1f7ae0','#22a35a','#f2a20c','#fffdf7'][i];ctx.lineWidth=i===5?50:9},
+'#cl':()=>ctx.clearRect(0,0,800,800),'#peek':el=>{el.textContent=el.textContent===w?'👁 Palabra':w},'#f':()=>end(false),'#y':()=>end(true)});
+const c=document.getElementById('c'),ctx=c.getContext('2d');ctx.lineCap=ctx.lineJoin='round';ctx.lineWidth=9;ctx.strokeStyle='#15151f';let last=null;
+const pos=e=>{const r=c.getBoundingClientRect();return[(e.clientX-r.left)*800/r.width,(e.clientY-r.top)*800/r.height]};
+const line=(a,b)=>{ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(b[0]+.1,b[1]);ctx.stroke()};
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);last=pos(e);line(last,last)};c.onpointermove=e=>{if(!last)return;const p=pos(e);line(last,p);last=p};c.onpointerup=c.onpointercancel=()=>last=null;
+const end=ok=>{stop();if(ok){win(0);win(1)}game('Pinturillo',`<div class="card"><div class="big">${ok?'¡Bien! 🎉':'Era…'}</div><p>${w}</p></div><button class="btn go" id="n">Siguiente turno</button>`,{'#n':()=>{who=1-who;turn()}})};
+timer(80,()=>end(false))}})})})()});
+
+/* ---------- WHO AM I ---------- */
+const WHO='Shrek,Harry Potter,Messi,Rosalía,Einstein,Cleopatra,Papá Noel,Spider-Man,Rafa Nadal,Shakira,Bob Esponja,Mickey Mouse,Darth Vader,Frida Kahlo,Cristóbal Colón,Bad Bunny,Elsa de Frozen,Homer Simpson,Sherlock Holmes,Batman,Mozart,Pikachu,Michael Jackson,Cenicienta,Picasso,Iron Man,Fernando Alonso,Lola Flores,Drácula,El monstruo del lago Ness,Pinocho,Napoleón,Myke Towers,Lupin,Mario Bros,Marilyn Monroe'.split(',');
+add('🕵️','¿Quién soy?','El personaje, en tu frente',()=>{let who=0;(function turn(){pass('¿Quién soy?',who,`NO mires la pantalla. Pon el móvil en tu frente. Haz preguntas de sí o no; ${N(1-who)} responde.`,()=>{const w=draw('who',WHO);let q=0;
+(function view(){game('¿Quién soy?',`<div class="card" style="min-height:220px;display:grid;place-items:center"><div class="big" style="font-size:44px">${w}</div></div><div class="mut">Preguntas gastadas: ${q} de 20</div><button class="btn" id="q">+1 pregunta</button><div class="row"><button class="no" id="f">Me rindo</button><button class="ok" id="y">¡Lo adiviné!</button></div>`,{'#q':()=>{q++;view()},'#y':()=>done(q<=20),'#f':()=>done(false)})})();
+function done(ok){win(ok?who:1-who);game('¿Quién soy?',`<div class="card big">${ok?'🎉':'😅'} ${w}</div><button class="btn go" id="n">Turno del otro</button>`,{'#n':()=>{who=1-who;turn()}})}})})()});
+
+/* ---------- ADIVINANZAS ---------- */
+const AD=`Oro parece, plata no es. ¿Qué es?|El plátano
+Blanca por dentro, verde por fuera. Si quieres que te lo diga, espera.|La pera
+Tiene dientes y no come, tiene cabeza y no es hombre.|El ajo
+Cuanto más le quitas, más grande es.|Un agujero
+Tiene agujas pero no sabe coser.|El reloj
+Vuela sin alas, silba sin boca y no lo ves ni lo tocas.|El viento
+Si me nombras, desaparezco.|El silencio
+Tengo ciudades sin casas, ríos sin agua y bosques sin árboles.|Un mapa
+Cuanto más seca, más mojada está.|La toalla
+Es tuyo, pero los demás lo usan más que tú.|Tu nombre
+Sube y baja sin moverse del sitio.|La escalera
+Tiene cuello y no tiene cabeza.|La botella (o la camisa)
+Te sigue a todas partes de día y desaparece en la oscuridad.|Tu sombra
+Lana sube, lana baja.|La navaja
+Tiene ojo y no puede ver.|La aguja
+Siempre está por venir pero nunca llega.|El mañana
+Se rompe en cuanto lo dices en voz alta... si es de verdad.|Un secreto
+Tiene hojas y no es árbol, tiene lomo y no es caballo.|El libro
+Todos me pisan a mí, yo no piso a nadie; todos preguntan por mí, yo no pregunto por nadie.|El camino
+Llevo mi casa a cuestas y no pago alquiler.|El caracol`.split('\n').map(l=>l.split('|'));
+add('🔮','Adivinanzas','Quien lo sepa, punto',function f(){const [q,a]=draw('adiv',AD);game('Adivinanzas',`<div class="card"><p class="big" style="font-size:24px">${q}</p><div id="a"></div></div><button class="btn go" id="v">Ver respuesta</button><div id="w"></div>`,{'#v':el=>{el.remove();document.getElementById('a').innerHTML=`<div class="big" style="color:var(--a)">${a}</div>`;const w=document.getElementById('w');w.innerHTML=`<div class="mut">¿Quién acertó?</div><div class="row"><button>${N(0)}</button><button>${N(1)}</button><button>Nadie</button></div>`;w.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{if(i<2)win(i);f()})}})});
+
+/* ---------- ENCADENADAS ---------- */
+const SEEDS=['maleta','camino','pelota','ventana','cometa','botella','zapato','moneda','castillo','naranja'];
+add('🔗','Encadenadas','Empieza por la última sílaba',()=>{let who=0;const seed=SEEDS[rnd(SEEDS.length)];
+(function turn(first){game('Palabras encadenadas',`<div class="card"><div>Turno de ${N(who)}</div>${first?`<p class="mut">Palabra inicial</p><div class="big">${seed}</div>`:'<p>Di una palabra que empiece por la última sílaba de la anterior</p>'}<div class="timer" id="t"></div><div class="mut">ca-sa → sa-po → po-ma…</div></div><button class="btn ok" id="y">Dicha, pasa el turno</button><button class="btn no" id="f">Me rindo / repetida</button>`,{'#y':()=>{who=1-who;turn()},'#f':lose});timer(12,lose)})(true);
+function lose(){stop();win(1-who);game('Palabras encadenadas',`<div class="card big">Punto para ${N(1-who)}</div><button class="btn go" id="n">Otra cadena</button>`,{'#n':()=>GAMES.find(g=>g.name==='Encadenadas').fn()})}});
+
+/* ---------- INICIALES ---------- */
+const CATS='Nombre de persona,Animal,Comida,País o ciudad,Color,Objeto,Marca,Película o serie,Cantante o grupo,Profesión,Deporte,Fruta o verdura,Algo del avión,Parte del cuerpo,Algo que regalarías,Cosa que se lleva en la maleta'.split(',');
+add('🔤','Iniciales','Tutti frutti en voz alta',function f(){const L='ABCDEFGHIJLMNOPRSTV'[rnd(19)],cats=shuffle(CATS).slice(0,6),who=cats.map(()=>-1);
+game('Iniciales',`<div class="card"><div class="mut">Por turnos o a la vez: decid algo que empiece por</div><div class="big" style="font-size:72px;color:var(--a)">${L}</div><div class="timer" id="t">60</div><button class="btn" id="go">Empezar reloj</button></div><div class="mut">Toca cada categoría para dar el punto a quien lo dijo primero</div>${cats.map(c=>`<button class="btn c">${c}</button>`).join('')}<button class="btn go" id="end">Sumar y otra letra</button>`,{
+'#go':()=>timer(60,()=>{}),'.c':(el,i)=>{who[i]=who[i]===1?-1:who[i]+1;el.innerHTML=cats[i]+(who[i]<0?'':' · '+N(who[i]))},'#end':()=>{stop();who.forEach(w=>{if(w>=0)win(w)});f()}})});
+
+/* ---------- AHORCADO ---------- */
+add('🪢','Ahorcado','Tú pones la palabra',()=>{let setter=0;(function turn(){pass('Ahorcado',setter,'Escribe una palabra o frase sin que el otro la vea.',()=>{game('Ahorcado',`<input id="w" type="text" style="-webkit-text-security:disc" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Palabra o frase secreta" maxlength="30"><button class="btn go" id="ok">Listo</button>`,{'#ok':()=>{const w=document.getElementById('w').value.trim().toUpperCase();const norm=c=>c==='Ñ'?c:c.normalize('NFD')[0];if(!/[A-ZÑ]/.test([...w].map(norm).join('')))return;const got=new Set();let bad=0;const g=1-setter;
+(function play(){const shown=[...w].map(c=>!/[A-ZÑ]/.test(norm(c))?c:got.has(norm(c))?c:'_').join(' ');const won=!shown.includes('_'),lost=bad>=7;
+game('Ahorcado',`<div class="card"><div style="font-size:30px">${'❤️'.repeat(7-bad)}${'🖤'.repeat(bad)}</div><div class="big" style="white-space:pre-wrap">${esc(lost?w:shown)}</div></div>${won||lost?`<div class="card big">${won?'Punto para '+N(g):'Punto para '+N(setter)}</div><button class="btn go" id="n">Cambiar</button>`:`<div class="mut">Adivina ${N(g)}</div><div class="board" style="grid-template-columns:repeat(7,1fr)">${[...'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ'].map(l=>`<button class="l" ${got.has(l)?'disabled style="opacity:.25"':''}>${l}</button>`).join('')}</div>`}`,{'.l':el=>{const l=el.textContent;got.add(l);if(![...w].map(norm).includes(l))bad++;if([...w].every(c=>!/[A-ZÑ]/.test(norm(c))||got.has(norm(c))))win(g);else if(bad>=7)win(setter);play()},'#n':()=>{setter=g;turn()}})})()}})})})()});
+
+/* ---------- PREGUNTAS DE PAREJA ---------- */
+const QP='Ganar un viaje al año gratis|Ganar cena gratis cada semana;Vivir en la playa|Vivir en la montaña;Poder volar|Ser invisible;Verano eterno|Navidad eterna;Saber todos los idiomas|Tocar todos los instrumentos;Viajar al pasado|Viajar al futuro;Solo dulce para siempre|Solo salado para siempre;Un perro|Un gato;Una semana sin móvil|Un mes sin series;Volver a Edimburgo|Descubrir un país nuevo;Cocinar tú siempre|Fregar tú siempre;Leer mentes|Parar el tiempo'.split(';').map(x=>x.split('|'));
+const CM='¿Cuál es mi comida favorita?|¿Qué es lo que más me ha gustado de este viaje?|¿Cuál es mi mayor manía?|¿A qué país quiero ir sí o sí?|¿Qué canción me pongo en bucle?|¿Qué me da más miedo?|¿Cuál es mi color favorito?|¿Qué haría si me tocara la lotería?|¿Cuál fue mi primera impresión de ti?|¿Qué pido siempre para beber?|¿Qué película puedo ver mil veces?|¿Qué me pone de mal humor?|¿Cuál es mi recuerdo favorito juntos?|¿Qué quería ser de pequeño o pequeña?|¿Qué chuche elijo primero?|¿Qué es lo primero que hago al despertar?'.split('|');
+const PR='perderse en un aeropuerto|quedarse dormido en el avión|llorar con una película|gastar de más en un viaje|olvidarse el pasaporte|comerse el último trozo|llegar tarde|adoptar un animal sin avisar|hacerse viral|ganar un concurso de la tele|hablar con desconocidos|quemar la cena|sobrevivir a un apocalipsis zombi|preparar una sorpresa'.split('|');
+add('⚖️','¿Qué prefieres?','A ver si coincidís',function f(){const q=draw('pref',QP);let a;const ask=p=>pass('¿Qué prefieres?',p,'Elige en secreto.',()=>game('¿Qué prefieres?',`<div class="mut">${N(p)}, ¿qué prefieres?</div><button class="btn o">${q[0]}</button><button class="btn o">${q[1]}</button>`,{'.o':(_,i)=>{if(p===0){a=i;ask(1)}else game('¿Qué prefieres?',`<div class="card"><div class="big">${a===i?'¡Coincidís! 💞':'Debate abierto 🔥'}</div><p>${N(0)}: ${q[a]}</p><p>${N(1)}: ${q[i]}</p></div><button class="btn go" id="n">Otra</button>`,{'#n':f})}}));ask(0)});
+add('💞','¿Me conoces?','Cuánto sabéis el uno del otro',()=>{let who=0;(function f(){game('¿Me conoces?',`<div class="card"><div class="mut">${N(1-who)} contesta sobre ${N(who)}</div><p class="big" style="font-size:24px">${draw('conoce',CM)}</p><p class="mut">Responde en voz alta y ${N(who)} juzga</p></div><div class="row"><button class="no" id="f">Fallo</button><button class="ok" id="y">Acierto</button></div>`,{'#f':()=>{who=1-who;f()},'#y':()=>{win(1-who);who=1-who;f()}})})()});
+add('👉','¿Quién es más…?','Señalad a la de tres',function f(){game('¿Quién es más probable?',`<div class="card"><div class="mut">A la de tres, señalad a la vez</div><p class="big" style="font-size:26px">¿Quién es más probable que acabe por ${draw('prob',PR)}?</p></div><button class="btn go" id="n">Siguiente</button>`,{'#n':f})});
+
+/* ---------- TABLERO ---------- */
+function grid(title,w,h,drop,need,fn){let b=Array(w*h).fill(-1),turn=0,over=null;(function draw_(){game(title,`<p>${over===null?'Turno de '+N(turn):over<0?'Empate':'¡Gana '+N(over)+'!'}</p><div class="board" style="grid-template-columns:repeat(${w},1fr)">${b.map(v=>`<button class="x">${v<0?'':drop?['🔴','🟡'][v]:['❌','⭕'][v]}</button>`).join('')}</div>${drop?'<div class="mut">Toca una columna</div>':''}<button class="btn go" id="n">Partida nueva</button>`,{'#n':fn,'.x':(_,i)=>{if(over!==null)return;if(drop){let c=i%w,r=h-1;while(r>=0&&b[r*w+c]>=0)r--;if(r<0)return;i=r*w+c}else if(b[i]>=0)return;b[i]=turn;const x=i%w,y=i/w|0;
+const line=[[1,0],[0,1],[1,1],[1,-1]].some(([dx,dy])=>{let n=1;for(const s of[1,-1]){let a=x+dx*s,c=y+dy*s;while(a>=0&&a<w&&c>=0&&c<h&&b[c*w+a]===turn){n++;a+=dx*s;c+=dy*s}}return n>=need});
+if(line){over=turn;win(turn)}else if(!b.includes(-1))over=-1;turn=1-turn;draw_()}})})()}
+add('❌','Tres en raya','El clásico',function f(){grid('Tres en raya',3,3,false,3,f)});
+add('🔴','Conecta 4','Cuatro en línea',function f(){grid('Conecta 4',7,6,true,4,f)});
+
+/* ---------- MEMORIA ---------- */
+add('🃏','Parejas','Memoria visual',function f(){const c=shuffle(['✈️','🏰','🦄','🎄','🧳','💃','🍕','🐑','☔','🎁'].flatMap(x=>[x,x])),st=c.map(()=>0),sc=[0,0];let turn=0,open=[];
+(function d(){const end=st.every(v=>v===2);game('Parejas',`<p>${end?(sc[0]===sc[1]?'Empate':'¡Gana '+N(sc[0]>sc[1]?0:1)+'!'):'Turno de '+N(turn)} · ${sc[0]}–${sc[1]}</p><div class="board" style="grid-template-columns:repeat(4,1fr)">${c.map((e,i)=>`<button class="m">${st[i]?e:'❔'}</button>`).join('')}</div><button class="btn" id="n">Partida nueva</button>`,{'#n':f,'.m':(_,i)=>{if(st[i]||open.length>1)return;st[i]=1;open.push(i);d();if(open.length<2)return;const [a,b]=open;const me=app.querySelector('.board');setTimeout(()=>{if(!me.isConnected&&!app.querySelector('.board'))return;if(c[a]===c[b]){st[a]=st[b]=2;sc[turn]++;if(st.every(v=>v===2)&&sc[0]!==sc[1])win(sc[0]>sc[1]?0:1,3)}else{st[a]=st[b]=0;turn=1-turn}open=[];if(app.querySelector('h2')?.textContent==='Parejas')d()},900)}})})()});
+
+/* ---------- ADIVINA LA CARA ---------- */
+const NOM='Ana,Bruno,Carla,Dani,Elena,Fran,Gema,Hugo,Inés,Javi,Katia,Leo,Mara,Nico,Olga,Pablo,Rita,Saúl,Tere,Víctor'.split(',');
+function face(f){const [skin,hair,long,glass,hat,beard,eye]=f,H=['#2a1c14','#e8c04a','#c2471f','#c9c9d1'][hair];
+return `<svg viewBox="0 0 60 66" width="100%">${long?`<path d="M9 30Q8 6 30 7T51 30V58H9Z" fill="${H}"/>`:''}<circle cx="30" cy="34" r="19" fill="${['#f6d3b3','#d9a06f','#8d5a3b'][skin]}"/><path d="M11 31Q12 10 30 12T49 31Q40 19 30 21T11 31Z" fill="${H}"/>${beard?`<path d="M14 40Q18 58 30 57T46 40Q38 50 30 45Q22 50 14 40Z" fill="${H}"/>`:''}<circle cx="23" cy="33" r="2.6" fill="${eye?'#1565d8':'#3b2314'}"/><circle cx="37" cy="33" r="2.6" fill="${eye?'#1565d8':'#3b2314'}"/>${glass?'<g fill="none" stroke="#111" stroke-width="1.5"><circle cx="23" cy="33" r="6"/><circle cx="37" cy="33" r="6"/><path d="M29 33h2"/></g>':''}<path d="M24 44Q30 49 36 44" fill="none" stroke="#7a2a2a" stroke-width="2"/>${hat?'<path d="M14 17Q30-4 46 17Z" fill="#2f9e6a"/><rect x="9" y="15" width="42" height="5" rx="2" fill="#2f9e6a"/>':''}</svg>`}
+function faces(){const seen=new Set(),out=[];while(out.length<20){const f=[rnd(3),rnd(4),rnd(2),+(Math.random()<.35),+(Math.random()<.3),+(Math.random()<.3),+(Math.random()<.4)];const k=f.join('');if(!seen.has(k)){seen.add(k);out.push(f)}}return out}
+add('🙂','Adivina la cara','Descarta hasta acertar',function again(){const F=faces(),sec=[0,1].map(()=>rnd(20)),off=[new Set(),new Set()];let turn=0,guess=false;
+const cards=(cls)=>`<div class="board" style="grid-template-columns:repeat(4,1fr)">${F.map((f,i)=>`<button class="${cls}" style="aspect-ratio:auto;background:#fffdf7;color:#1c2a55;font-size:13px;padding:2px;${cls==='k'&&off[turn].has(i)?'opacity:.15':''}">${face(f)}${NOM[i]}</button>`).join('')}</div>`;
+const secret=p=>pass('Adivina la cara',p,'Vas a ver tu personaje secreto. Memorízalo.',()=>game('Adivina la cara',`<div class="card"><div style="width:160px;margin:auto">${face(F[sec[p]])}</div><div class="big">${NOM[sec[p]]}</div></div><button class="btn go" id="n">Ocultar</button>`,{'#n':()=>p?start():secret(1)}));
+const start=()=>pass('Adivina la cara',turn,'Haz una pregunta de sí o no sobre la cara del otro.',()=>{guess=false;view()});
+function view(){game('Adivina la cara',`<p>${guess?'<b>¿Quién crees que es? Toca su cara.</b>':'Pregunta en voz alta y toca las caras que descartes.'}</p><div class="row"><button id="me">👁 Mi personaje: <span></span></button></div>${cards('k')}<div class="row"><button id="g">${guess?'Cancelar':'🎯 Arriesgar'}</button><button class="go" id="e">Fin de turno</button></div>`,{
+'#me':el=>{const s=el.querySelector('span');s.textContent=s.textContent?'':NOM[sec[turn]]},'#g':()=>{guess=!guess;view()},'#e':()=>{turn=1-turn;start()},
+'.k':(_,i)=>{if(!guess){off[turn].has(i)?off[turn].delete(i):off[turn].add(i);return view()}const w=i===sec[1-turn]?turn:1-turn;win(w,3);game('Adivina la cara',`<div class="card"><div class="big">¡Gana ${N(w)}!</div><p>${N(0)} era ${NOM[sec[0]]} · ${N(1)} era ${NOM[sec[1]]}</p></div><button class="btn go" id="n">Otra partida</button>`,{'#n':again})}})}
+secret(0)});
+
+/* ---------- BUSCA A LOLA ---------- */
+function person(x,y,c,h,cam,hair){return `<g transform="translate(${x} ${y})"><rect x="-7" y="2" width="14" height="17" rx="5" fill="${c}"/><path d="M-4 19v8M4 19v8" stroke="#333" stroke-width="3"/><circle cy="-4" r="7" fill="#f2c9a0"/><path d="M-7-5Q0-15 7-5Z" fill="${hair}"/>${h?`<path d="M-8-9Q0-19 8-9Z" fill="${h}"/><path d="M-10-9h20" stroke="${h}" stroke-width="2"/>`:''}${cam?'<rect x="-4" y="6" width="8" height="6" fill="#222"/><circle y="9" r="2" fill="#9cf"/>':''}</g>`}
+add('🔎','Busca a Lola','Sombrero amarillo, ropa morada y cámara',function f(){const pick=a=>a[rnd(a.length)];const cols=['#8e44ad','#e74c3c','#3498db','#27ae60','#e67e22','#555','#ff6f91'],hats=[null,null,'#f4c20d','#e74c3c','#3498db','#222'],hairs=['#2a1c14','#c2471f','#e8c04a'];
+const pts=[];for(let r=0;r<13;r++)for(let c=0;c<14;c++)pts.push([16+c*27+rnd(13)-6,24+r*34+rnd(13)-6]);const lola=rnd(pts.length);
+const svg=pts.map(([x,y],i)=>{if(i===lola)return `<g id="lola">${person(x,y,'#8e44ad','#f4c20d',true,'#2a1c14')}</g>`;let c=pick(cols),h=pick(hats),cam=Math.random()<.25;if(c==='#8e44ad'&&h==='#f4c20d')cam=false;return person(x,y,c,h,cam,pick(hairs))}).join('');
+const t0=Date.now();game('Busca a Lola',`<div class="row" style="align-items:center"><svg viewBox="-14 -22 28 52" style="max-width:56px">${person(0,0,'#8e44ad','#f4c20d',true,'#2a1c14')}</svg><div class="mut">Así es Lola. Encontradla y tocadla. Se puede ampliar con dos dedos.</div></div><svg id="s" viewBox="0 0 390 460" width="100%" style="background:#e9dfc3;border-radius:14px">${svg}</svg><div id="w"></div>`);
+document.getElementById('lola').onclick=()=>{const s=Math.round((Date.now()-t0)/1000),w=document.getElementById('w');w.innerHTML=`<div class="card"><div class="big">¡Encontrada en ${s} s!</div><p>¿Quién la vio?</p><div class="row"><button>${N(0)}</button><button>${N(1)}</button></div></div>`;w.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{win(i);f()});w.scrollIntoView()}});
+
+/* ---------- SOPA DE LETRAS ---------- */
+const THEMES={'Escocia':'GAITA,CASTILLO,NIEBLA,FALDA,LAGO,OVEJA,WHISKY,UNICORNIO','Sevilla':'GIRALDA,TRIANA,FERIA,AZAHAR,REBUJITO,ALCAZAR,CASETA,TAPAS','Viaje':'MALETA,AVION,BILLETE,PILOTO,VENTANA,HOTEL,MAPA,FOTOS','Navidad':'TURRON,ARBOL,REGALO,NIEVE,BELEN,RENO,ESTRELLA,UVAS'};
+add('🔠','Sopa de letras','Toca la primera y la última letra',function f(){const n=10,keys=Object.keys(THEMES),th=keys[rnd(keys.length)],words=THEMES[th].split(',');let g;
+for(let ok=false;!ok;){g=Array(n*n).fill('');ok=words.every(w=>{for(let t=0;t<200;t++){const [dx,dy]=[[1,0],[0,1],[1,1],[1,-1]][rnd(4)],x=rnd(n),y=rnd(n),ex=x+dx*(w.length-1),ey=y+dy*(w.length-1);if(ex>=n||ey<0||ey>=n)continue;const ids=[...w].map((_,k)=>(y+dy*k)*n+x+dx*k);if(ids.every((id,k)=>!g[id]||g[id]===w[k])){ids.forEach((id,k)=>g[id]=w[k]);return true}}return false})}
+g=g.map(c=>c||'ABCDEFGHIJLMNOPRSTUV'[rnd(20)]);const found=new Map(),hit=new Set(),sc=[0,0];let turn=0,a=null;
+(function d(){game('Sopa: '+th,`<p>${found.size===words.length?'¡Completa!':'Turno de '+N(turn)} · ${sc[0]}–${sc[1]}</p><div class="board" style="grid-template-columns:repeat(${n},1fr);gap:2px">${g.map((c,i)=>`<button class="c" style="border-radius:6px;font-size:18px;${hit.has(i)?'background:#2f9e6a':a===i?'background:#ffb547;color:#000':''}">${c}</button>`).join('')}</div><p>${words.map(w=>found.has(w)?`<s class="p${found.get(w)+1}">${w}</s>`:w).join(' · ')}</p><div class="row"><button id="pt">Pasar turno</button><button id="n">Otra sopa</button></div>`,{'#pt':()=>{turn=1-turn;a=null;d()},'#n':f,'.c':(_,i)=>{if(a===null){a=i;return d()}const x=a%n,y=a/n|0,ex=i%n,ey=i/n|0,len=Math.max(Math.abs(ex-x),Math.abs(ey-y));const dx=Math.sign(ex-x),dy=Math.sign(ey-y);a=null;if((ex-x===0||ey-y===0||Math.abs(ex-x)===Math.abs(ey-y))){const ids=Array.from({length:len+1},(_,k)=>(y+dy*k)*n+x+dx*k),s=ids.map(j=>g[j]).join(''),r=[...s].reverse().join(''),w=words.find(w=>(w===s||w===r)&&!found.has(w));if(w){found.set(w,turn);ids.forEach(j=>hit.add(j));sc[turn]++;win(turn)}}d()}})})()});
+
+/* ---------- CRUCIGRAMA ---------- */
+const CW=`AVION|Vuela y os lleva a casa;GAITA|Suena en las calles de Escocia;CASTILLO|El de Edimburgo está sobre una roca;MALETA|Se factura o va en cabina;NIEVE|Cae blanca en invierno;PILOTO|Manda en la cabina;GIRALDA|Torre famosa de Sevilla;TRIANA|Barrio al otro lado del río;NARANJA|Fruta y color;REGALO|Se abre en Reyes;HOTEL|Se duerme en él de viaje;PLAYA|Arena y mar;RELOJ|Marca las horas;LLUVIA|Muy típica en Escocia;OVEJA|Da lana;BESO|Se da con los labios;LUNA|Sale de noche;MAPA|Sirve para no perderse;TURRON|Dulce navideño;NUBE|La atraviesa el avión;ALA|Cada avión tiene dos;RIO|El Guadalquivir es uno;SOL|Sale por el este;AMOR|Lo celebra San Valentín`.split(';').map(x=>x.split('|'));
+function build(){let best=null;for(let t=0;t<30;t++){const m=new Map(),ws=[];const at=(x,y)=>m.get(x+','+y);
+const fits=(w,x,y,h)=>{const dx=+h,dy=1-h;if(at(x-dx,y-dy)||at(x+dx*w.length,y+dy*w.length))return 0;let cross=0;for(let k=0;k<w.length;k++){const cx=x+dx*k,cy=y+dy*k,c=at(cx,cy);if(c){if(c!==w[k])return 0;cross++}else if(at(cx+dy,cy+dx)||at(cx-dy,cy-dx))return 0}const all=[...m.keys()].map(s=>s.split(',').map(Number)).concat([[x,y],[x+dx*(w.length-1),y+dy*(w.length-1)]]),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);return Math.max(...xs)-Math.min(...xs)<10&&Math.max(...ys)-Math.min(...ys)<12?cross:0};
+const put=(w,q,x,y,h)=>{[...w].forEach((c,k)=>m.set((x+h*k)+','+(y+(1-h)*k),c));ws.push({w,q,x,y,h})};
+const list=shuffle(CW);put(list[0][0],list[0][1],0,0,1);
+for(const [w,q] of list.slice(1)){if(ws.length>=8)break;let opt=[];for(const p of ws)for(let i=0;i<p.w.length;i++)for(let j=0;j<w.length;j++){if(p.w[i]!==w[j])continue;const h=1-p.h,x=p.x+p.h*i-h*j,y=p.y+(1-p.h)*i-(1-h)*j;if(fits(w,x,y,h))opt.push([x,y,h])}if(opt.length){const o=opt[rnd(opt.length)];put(w,q,...o)}}
+if(!best||ws.length>best.length)best=ws}return best}
+const keyboard=(letters,cls,cols)=>`<div class="board" style="grid-template-columns:repeat(${cols},1fr)">${letters.map(l=>`<button class="${cls}">${l}</button>`).join('')}</div>`;
+add('✏️','Crucigrama','En equipo',function f(){const ws=build(),mx=Math.min(...ws.map(p=>p.x)),my=Math.min(...ws.map(p=>p.y));ws.forEach(p=>{p.x-=mx;p.y-=my});ws.sort((a,b)=>a.y-b.y||a.x-b.x);
+const cells=p=>[...p.w].map((c,k)=>(p.x+p.h*k)+','+(p.y+(1-p.h)*k)),sol={},val={},num={};ws.forEach(p=>{cells(p).forEach((id,k)=>sol[id]=p.w[k]);p.n=num[p.x+','+p.y]||(num[p.x+','+p.y]=Object.keys(num).length+1)});
+const W=Math.max(...Object.keys(sol).map(s=>+s.split(',')[0]))+1,H=Math.max(...Object.keys(sol).map(s=>+s.split(',')[1]))+1;let cur=ws[0],pos=0;
+(function d(){const sel=cells(cur),done=Object.keys(sol).every(k=>val[k]===sol[k]);const y0=app.querySelector('h2')?.textContent==='Crucigrama'?window.scrollY:0;
+let g='';for(let y=0;y<H;y++)for(let x=0;x<W;x++){const id=x+','+y;g+=sol[id]?`<button class="c" data-i="${id}" style="position:relative;border-radius:5px;font-size:18px;color:#101a3a;background:${id===sel[pos]?'#ffb547':sel.includes(id)?'#ffe2b0':'#fffdf7'};${val[id]&&val[id]===sol[id]&&done?'background:#8fe0b0':''}"><i style="position:absolute;top:0;left:2px;font:9px sans-serif">${num[id]||''}</i>${val[id]||''}</button>`:'<span></span>'}
+game('Crucigrama',`${done?'<div class="card big">🎉 ¡Completado!</div>':''}<div class="board" style="grid-template-columns:repeat(${W},1fr);gap:2px">${g}</div><div class="card" style="padding:10px"><b>${cur.n} ${cur.h?'→':'↓'}</b> ${cur.q} (${cur.w.length})</div>${keyboard([...'ABCDEFGHIJKLMNÑOPQRSTUVWXYZ','⌫'],'l',7)}<div class="row"><button id="chk">Borrar errores</button><button id="hint">Pista (1 letra)</button></div>${ws.map(p=>`<button class="btn q" style="text-align:left;font-weight:400">${p.n} ${p.h?'→':'↓'} ${p.q}</button>`).join('')}<button class="btn go" id="n">Otro crucigrama</button>`,{
+'.c':el=>{const id=el.dataset.i,m=ws.filter(p=>cells(p).includes(id));cur=m.length>1&&sel[pos]===id?m.find(p=>p!==cur):m.includes(cur)?cur:m[0];pos=cells(cur).indexOf(id);d()},
+'.l':el=>{const l=el.textContent;if(l==='⌫'){if(!val[sel[pos]]&&pos)pos--;delete val[sel[pos]]}else{val[sel[pos]]=l;if(pos<sel.length-1)pos++}d()},
+'.q':(_,i)=>{cur=ws[i];pos=0;d();window.scrollTo(0,0)},'#chk':()=>{for(const k in val)if(val[k]!==sol[k])delete val[k];d()},'#hint':()=>{val[sel[pos]]=sol[sel[pos]];if(pos<sel.length-1)pos++;d()},'#n':f});window.scrollTo(0,y0)})()});
+
+/* ---------- SUDOKU ---------- */
+const can=(g,i,v)=>{const r=i/9|0,c=i%9;for(let k=0;k<9;k++)if(g[r*9+k]===v||g[k*9+c]===v||g[(r-r%3+(k/3|0))*9+c-c%3+k%3]===v)return false;return true};
+function count(g,lim=2){let bi=-1,bo=null;for(let i=0;i<81;i++){if(g[i])continue;const o=[1,2,3,4,5,6,7,8,9].filter(v=>can(g,i,v));if(!bo||o.length<bo.length){bi=i;bo=o;if(o.length<2)break}}if(bi<0)return 1;let n=0;for(const v of bo){g[bi]=v;n+=count(g,lim-n);g[bi]=0;if(n>=lim)break}return n}
+function sudoku(holes){const order=()=>shuffle([0,1,2]).flatMap(b=>shuffle([0,1,2]).map(i=>b*3+i)),R=order(),C=order(),D=shuffle([1,2,3,4,5,6,7,8,9]);const sol=R.flatMap(r=>C.map(c=>D[(3*(r%3)+(r/3|0)+c)%9])),p=sol.slice();let n=0;for(const i of shuffle([...Array(81).keys()])){if(n>=holes)break;const v=p[i];p[i]=0;if(count(p)!==1)p[i]=v;else n++}return[p,sol]}
+add('🔢','Sudoku','Tres niveles',function f(){game('Sudoku',`<div class="card">Elegid nivel</div><button class="btn l">Fácil</button><button class="btn l">Medio</button><button class="btn l">Difícil</button>`,{'.l':(_,i)=>{const [p,sol]=sudoku([36,45,52][i]),v=p.slice();let s=p.findIndex(x=>!x);
+(function d(){const done=v.every((x,i)=>x===sol[i]),y0=window.scrollY;game('Sudoku',`${done?'<div class="card big">🎉 ¡Resuelto!</div>':''}<div class="board" style="grid-template-columns:repeat(9,1fr);gap:1px">${v.map((x,i)=>`<button class="c" style="border-radius:3px;border-width:0;color:${p[i]?'#101a3a':x&&x!==sol[i]?'#d0203f':'#1565d8'};background:${i===s?'#ffb547':((i/27|0)+(i%9/3|0))%2?'#dfe4f5':'#fffdf7'};font-size:20px">${x||''}</button>`).join('')}</div>${keyboard([1,2,3,4,5,6,7,8,9,'⌫'],'k',5)}<button class="btn go" id="n">Otro sudoku</button>`,{'.c':(_,i)=>{s=i;d()},'.k':el=>{if(!p[s]){v[s]=el.textContent==='⌫'?0:+el.textContent;d()}},'#n':f});window.scrollTo(0,y0)})()}})});
+
+/* ---------- HUNDIR LA FLOTA ---------- */
+add('🚢','Hundir la flota','Barcos colocados al azar',function again(){const n=7;const fleet=()=>{const used=new Set();for(const len of[4,3,3,2,2]){for(;;){const h=rnd(2),x=rnd(h?n-len+1:n),y=rnd(h?n:n-len+1),ids=[...Array(len)].map((_,k)=>(y+(h?0:k))*n+x+(h?k:0));if(ids.every(i=>!used.has(i))){ids.forEach(i=>used.add(i));break}}}return used};
+const F=[fleet(),fleet()],shots=[new Set(),new Set()];let turn=0;
+const start=()=>pass('Hundir la flota',turn,'Dispara. Si aciertas, repites.',()=>view());
+function view(msg='',over=false,lock=false){const e=1-turn;game('Hundir la flota',`<p>${msg||'Ataca la flota de '+N(e)}</p><div class="board" style="grid-template-columns:repeat(${n},1fr)">${[...Array(n*n).keys()].map(i=>`<button class="c">${shots[turn].has(i)?(F[e].has(i)?'💥':'💧'):''}</button>`).join('')}</div>${over?'<button class="btn go" id="n">Otra partida</button>':lock?'<button class="btn go" id="p">Pasar el móvil</button>':''}`,{'#n':again,'#p':()=>{turn=e;start()},'.c':(_,i)=>{if(over||lock||shots[turn].has(i))return;shots[turn].add(i);if(!F[e].has(i))return view('Agua 💧',false,true);if([...F[e]].every(j=>shots[turn].has(j))){win(turn,3);return view('¡Gana '+N(turn)+'!',true)}view('¡Tocado! 💥 Sigue')}})}
+start()});
+
+/* ---------- PUNTOS Y CAJAS ---------- */
+add('🟦','Puntos y cajas','Cierra más cuadrados',function f(){const n=4,L=new Set(),own=Array(n*n).fill(-1);let turn=0;const sides=i=>{const x=i%n,y=i/n|0;return[`h${x},${y}`,`h${x},${y+1}`,`v${x},${y}`,`v${x+1},${y}`]};
+(function d(){const sc=[0,1].map(p=>own.filter(o=>o===p).length),end=!own.includes(-1);let s='';
+own.forEach((o,i)=>{if(o>=0)s+=`<rect x="${20+(i%n)*80}" y="${20+(i/n|0)*80}" width="80" height="80" fill="${['#ff6f91','#4fd1c5'][o]}" opacity=".7"/>`});
+for(const t of['h','v'])for(let x=0;x<n+(t==='v');x++)for(let y=0;y<n+(t==='h');y++){const k=`${t}${x},${y}`,a=20+x*80,b=20+y*80,c=t==='h'?a+80:a,e=t==='h'?b:b+80;s+=`<path d="M${a} ${b}L${c} ${e}" stroke="${L.has(k)?'#f6f1e4':'#34447a'}" stroke-width="7"/><rect data-k="${k}" x="${t==='h'?a+12:a-22}" y="${t==='h'?b-22:b+12}" width="${t==='h'?56:44}" height="${t==='h'?44:56}" fill="transparent"/>`}
+for(let x=0;x<=n;x++)for(let y=0;y<=n;y++)s+=`<circle cx="${20+x*80}" cy="${20+y*80}" r="7" fill="#ffb547"/>`;
+game('Puntos y cajas',`<p>${end?(sc[0]===sc[1]?'Empate':'¡Gana '+N(sc[0]>sc[1]?0:1)+'!'):'Turno de '+N(turn)} · ${sc[0]}–${sc[1]}</p><svg viewBox="0 0 360 360" width="100%">${s}</svg><button class="btn" id="n">Partida nueva</button>`,{'#n':f});
+app.querySelectorAll('[data-k]').forEach(el=>el.onclick=()=>{const k=el.dataset.k;if(L.has(k))return;L.add(k);let got=false;own.forEach((o,i)=>{if(o<0&&sides(i).every(q=>L.has(q))){own[i]=turn;got=true}});if(!got)turn=1-turn;if(!own.includes(-1)){const a=own.filter(o=>o===0).length,b=own.length-a;if(a!==b)win(a>b?0:1,3)}d()})})()});
+
+home();
+if('serviceWorker' in navigator&&!/claude|anthropic/.test(location.hostname))navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
